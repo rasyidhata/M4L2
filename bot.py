@@ -14,6 +14,8 @@ manager = DatabaseManager(DATABASE)
 manager.create_tables()
 manager.fill_prizes()
 
+interval_minutes = 1
+
 # Perintah untuk user melakukan registrasi
 @bot.command()
 async def start(ctx):
@@ -22,7 +24,9 @@ async def start(ctx):
         await ctx.send("Kamu sudah terdaftar!")
     else:
         manager.add_user(user_id, ctx.author.name)
-        await ctx.send("""Hai! Selamat datang! Kamu telah berhasil terdaftar! Kamu akan menerima gambar baru setiap menit, dan kamu akan memiliki kesempatan untuk mendapatkannya! Untuk melakukan ini, kamu perlu mengklik tombol 'Dapatkan!' Hanya tiga pengguna pertama yang mengklik tombol 'Dapatkan!' yang akan mendapatkan gambar! =)""")
+        await ctx.send(
+            f"""Hai! Selamat datang! Kamu telah berhasil terdaftar! Kamu akan menerima gambar baru setiap {interval_minutes} menit, dan kamu akan memiliki kesempatan untuk mendapatkannya! Untuk melakukan ini, kamu perlu mengklik tombol 'Dapatkan!' Hanya tiga pengguna pertama yang mengklik tombol 'Dapatkan!' yang akan mendapatkan gambar! =)"""
+        )
 
 # Perintah untuk menampilkan rating
 @bot.command()
@@ -33,6 +37,25 @@ async def rating(ctx):
     res = f'|USER_NAME    |COUNT_PRIZE|\n{"_"*26}\n' + res
     await ctx.send(f"```\n{res}\n```")
 
+# Perintah admin untuk mengubah frekuensi pengiriman gambar
+@bot.command()
+@commands.has_permissions(administrator=True)
+async def set_interval(ctx, minutes: int):
+    global interval_minutes
+    if minutes < 1:
+        await ctx.send("Interval minimal 1 menit.")
+        return
+    interval_minutes = minutes
+    send_message.change_interval(minutes=minutes)
+    await ctx.send(f"Interval pengiriman gambar diubah menjadi {minutes} menit.")
+
+@set_interval.error
+async def set_interval_error(ctx, error):
+    if isinstance(error, commands.MissingPermissions):
+        await ctx.send("Perintah ini khusus admin.")
+    elif isinstance(error, commands.BadArgument):
+        await ctx.send("Format salah. Gunakan: `!set_interval <angka_menit>`")
+
 # Tugas terjadwal untuk mengirim gambar
 @tasks.loop(minutes=1)
 async def send_message():
@@ -42,6 +65,7 @@ async def send_message():
         return
     # Satu hadiah yang sama dikirim ke semua user dalam satu putaran
     prize_id, img = prize[:2]
+    os.makedirs('hidden_img', exist_ok=True)
     hide_img(img)
     for user_id in manager.get_users():
         try:
